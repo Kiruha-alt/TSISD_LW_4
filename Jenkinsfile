@@ -22,7 +22,7 @@ pipeline {
     /*
      * Инструменты, настроенные в Manage Jenkins -> Global Tool Configuration.
      * Они гарантируют, что на агенте используется Java 21 и Maven 3.9.x,
-     * даже если они не прописаны в системном PATH.
+     * даже если они не прописаны в системный PATH.
      */
     tools {
         jdk 'jdk21'
@@ -34,37 +34,66 @@ pipeline {
         stage('Checkout') {
             steps {
                 echo 'Получение исходного кода из Git'
-                checkout scm
+                script {
+                    long startedAt = System.currentTimeMillis()
+                    try {
+                        checkout scm
+                    } finally {
+                        // Время фиксируется даже при ошибке этапа.
+                        env.T_CHECKOUT_MS = (System.currentTimeMillis() - startedAt).toString()
+                    }
+                }
             }
         }
 
         /* Этап 2. Проверка программного окружения агента. */
         stage('Toolchain') {
             steps {
-                echo 'Проверка Java'
-                bat 'java -version'
-                echo 'Проверка Maven'
-                bat 'mvn -version'
-                echo 'Проверка Git'
-                bat 'git --version'
+                script {
+                    long startedAt = System.currentTimeMillis()
+                    try {
+                        echo 'Проверка Java'
+                        bat 'java -version'
+                        echo 'Проверка Maven'
+                        bat 'mvn -version'
+                        echo 'Проверка Git'
+                        bat 'git --version'
+                    } finally {
+                        env.T_TOOLCHAIN_MS = (System.currentTimeMillis() - startedAt).toString()
+                    }
+                }
             }
         }
 
         /* Этап 3. Сборка приложения и выполнение тестов. */
         stage('Build and Verify') {
             steps {
-                echo 'Запуск полной проверки проекта'
-                bat 'mvn -B -ntp clean verify'
+                script {
+                    long startedAt = System.currentTimeMillis()
+                    try {
+                        echo 'Запуск полной проверки проекта'
+                        bat 'mvn -B -ntp clean verify'
+                    } finally {
+                        env.T_BUILD_MS = (System.currentTimeMillis() - startedAt).toString()
+                    }
+                }
             }
         }
 
         /* Этап 4. Формирование HTML-отчётов. */
         stage('Generate Reports') {
             steps {
-                echo 'Формирование HTML-отчёта Surefire'
-                bat 'mvn -B -ntp surefire-report:report-only'
-                echo 'Формирование HTML-отчёта JaCoCo'
-                bat 'mvn -B -ntp jacoco:report'
+                script {
+                    long startedAt = System.currentTimeMillis()
+                    try {
+                        echo 'Формирование HTML-отчёта Surefire'
+                        bat 'mvn -B -ntp surefire-report:report-only'
+                        echo 'Формирование HTML-отчёта JaCoCo'
+                        bat 'mvn -B -ntp jacoco:report'
+                    } finally {
+                        env.T_REPORTS_MS = (System.currentTimeMillis() - startedAt).toString()
+                    }
+                }
             }
         }
     }
@@ -79,9 +108,41 @@ pipeline {
                 allowEmptyResults: true,
                 testResults: 'target/surefire-reports/TEST-*.xml,target/failsafe-reports/TEST-*.xml'
             )
+
+            /*
+             * Индивидуальное задание № 14:
+             * фиксация времени выполнения основных этапов Pipeline.
+             */
+            script {
+                def rows = [
+                    ['Checkout', env.T_CHECKOUT_MS],
+                    ['Toolchain', env.T_TOOLCHAIN_MS],
+                    ['Build and Verify', env.T_BUILD_MS],
+                    ['Generate Reports', env.T_REPORTS_MS]
+                ]
+
+                long stagesTotal = 0
+                def lines = ['stage,duration_ms,duration_s']
+
+                rows.each { stageName, rawValue ->
+                    long durationMs = ((rawValue ?: '0') as long)
+                    stagesTotal += durationMs
+                    def durationSec = (durationMs / 1000.0).round(2)
+                    lines << "${stageName},${durationMs},${durationSec}"
+                }
+
+                long totalMs = System.currentTimeMillis() - currentBuild.startTimeInMillis
+                lines << "TOTAL,${totalMs},${(totalMs / 1000.0).round(2)}"
+
+                writeFile file: 'timing-report.csv', text: lines.join('\n') + '\n'
+                echo "Timing report:\n" + lines.join('\n')
+                currentBuild.description = "Stages ${(stagesTotal / 1000.0).round(1)} s, " +
+                        "total ${(totalMs / 1000.0).round(1)} s"
+            }
+
             /* Архивирование отчётов и диагностических материалов. */
             archiveArtifacts(
-                artifacts: 'target/surefire-reports/**,target/failsafe-reports/**,target/site/**',
+                artifacts: 'target/surefire-reports/**,target/failsafe-reports/**,target/site/**,timing-report.csv',
                 allowEmptyArchive: true
             )
         }
