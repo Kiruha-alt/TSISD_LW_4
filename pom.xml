@@ -23,7 +23,7 @@
         <surefire.version>3.6.1</surefire.version>
         <failsafe.version>3.6.1</failsafe.version>
         <jacoco.version>0.8.15</jacoco.version>
-        <jacoco.line.minimum>0.60</jacoco.line.minimum>
+        <jacoco.line.minimum>0.95</jacoco.line.minimum>
     </properties>
 
     <dependencies>
