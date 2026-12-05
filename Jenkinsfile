@@ -127,17 +127,17 @@ pipeline {
                 rows.each { stageName, rawValue ->
                     long durationMs = ((rawValue ?: '0') as long)
                     stagesTotal += durationMs
-                    def durationSec = (durationMs / 1000.0).round(2)
+                    long durationSec = durationMs.intdiv(1000)
                     lines << "${stageName},${durationMs},${durationSec}"
                 }
 
                 long totalMs = System.currentTimeMillis() - currentBuild.startTimeInMillis
-                lines << "TOTAL,${totalMs},${(totalMs / 1000.0).round(2)}"
+                lines << "TOTAL,${totalMs},${totalMs.intdiv(1000)}"
 
                 writeFile file: 'timing-report.csv', text: lines.join('\n') + '\n'
                 echo "Timing report:\n" + lines.join('\n')
-                currentBuild.description = "Stages ${(stagesTotal / 1000.0).round(1)} s, " +
-                        "total ${(totalMs / 1000.0).round(1)} s"
+                currentBuild.description = "Stages ${stagesTotal.intdiv(1000)} s, " +
+                        "total ${totalMs.intdiv(1000)} s"
             }
 
             /* Архивирование отчётов и диагностических материалов. */
