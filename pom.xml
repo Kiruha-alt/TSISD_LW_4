@@ -23,6 +23,7 @@
         <surefire.version>3.6.1</surefire.version>
         <failsafe.version>3.6.1</failsafe.version>
         <jacoco.version>0.8.15</jacoco.version>
+        <jacoco.line.minimum>0.60</jacoco.line.minimum>
     </properties>
 
     <dependencies>
@@ -80,6 +81,27 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.line.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>
