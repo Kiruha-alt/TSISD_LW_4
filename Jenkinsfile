@@ -124,7 +124,9 @@ pipeline {
                 long stagesTotal = 0
                 def lines = ['stage,duration_ms,duration_s']
 
-                rows.each { stageName, rawValue ->
+                rows.each { row ->
+                    def stageName = row[0]
+                    def rawValue = row[1]
                     long durationMs = ((rawValue ?: '0') as long)
                     stagesTotal += durationMs
                     long durationSec = durationMs.intdiv(1000)
