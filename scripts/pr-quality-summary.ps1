@@ -1,9 +1,34 @@
 ﻿param(
-    [double]$CoverageThreshold = 60,
+    [double]$CoverageThreshold = -1,
+    [string]$PomPath = "pom.xml",
     [string]$ReportPath = "pr-quality-summary.md"
 )
 
 $ErrorActionPreference = "Stop"
+$invariant = [System.Globalization.CultureInfo]::InvariantCulture
+
+# Порог берём из pom.xml PR-ветки, чтобы summary не расходился
+# с реальной проверкой Maven.
+$threshold = $CoverageThreshold
+if ($threshold -le 0 -and (Test-Path -LiteralPath $PomPath)) {
+    try {
+        [xml]$pom = Get-Content -LiteralPath $PomPath -Raw
+        $rawThreshold = $pom.project.properties.'jacoco.line.minimum'
+        if ($rawThreshold) {
+            $parsed = [double]::Parse([string]$rawThreshold, $invariant)
+            if ($parsed -le 1.0) {
+                $threshold = $parsed * 100
+            } else {
+                $threshold = $parsed
+            }
+        }
+    } catch {
+        Write-Warning "Не удалось прочитать порог из ${PomPath}: $($_.Exception.Message)"
+    }
+}
+if ($threshold -le 0) {
+    $threshold = 60
+}
 
 function Read-TestSuite {
     param([string]$Pattern)
@@ -35,10 +60,7 @@ function Read-TestSuite {
             $result.Failures += [int]$suite.failures
             $result.Errors += [int]$suite.errors
             $result.Skipped += [int]$suite.skipped
-            $result.Time += [double]::Parse(
-                [string]$suite.time,
-                [System.Globalization.CultureInfo]::InvariantCulture
-            )
+            $result.Time += [double]::Parse([string]$suite.time, $invariant)
         } catch {
             Write-Warning "Не удалось прочитать отчёт $($file.FullName): $($_.Exception.Message)"
         }
@@ -80,10 +102,14 @@ if (($branchCovered + $branchMissed) -gt 0) {
     $branchPct = [Math]::Round(100.0 * $branchCovered / ($branchCovered + $branchMissed), 2)
 }
 
-$testsOk = ($testsTotal -gt 0 -and $testsFailed -eq 0)
-$coverageOk = ($null -ne $linePct -and $linePct -ge $CoverageThreshold)
-$overallOk = ($testsOk -and $coverageOk)
+$buildOutcome = if ($env:BUILD_OUTCOME) { $env:BUILD_OUTCOME } else { "unknown" }
+$buildFailed = ($buildOutcome -in @("failure", "cancelled", "timed_out"))
 
+$testsOk = ($testsTotal -gt 0 -and $testsFailed -eq 0)
+$coverageOk = ($null -ne $linePct -and $linePct -ge $threshold)
+$overallOk = ($testsOk -and $coverageOk -and -not $buildFailed)
+
+$buildIcon = if ($buildFailed) { "❌" } else { "✅" }
 $testIcon = if ($testsOk) { "✅" } else { "❌" }
 $coverageIcon = if ($coverageOk) { "✅" } else { "❌" }
 $overallText = if ($overallOk) { "✅ PASSED" } else { "❌ FAILED" }
@@ -97,7 +123,7 @@ $testValue = if ($testsTotal -eq 0) {
 $lineValue = if ($null -eq $linePct) {
     "нет данных"
 } else {
-    "$linePct% (порог $CoverageThreshold%)"
+    "$linePct% (порог $threshold%)"
 }
 
 $branchValue = if ($null -eq $branchPct) {
@@ -120,13 +146,14 @@ $lines = @(
     "",
     "| Метрика | Значение | Статус |",
     "|---|---|---|",
+    "| Сборка Maven | $buildOutcome | $buildIcon |",
     "| Тесты | $testValue | $testIcon |",
     "| Покрытие строк | $lineValue | $coverageIcon |",
     "| Покрытие ветвей | $branchValue | ℹ️ |",
     "",
     "- Commit: ``$sha``",
     "- Run: $runUrl",
-    "- Порог качества: **$CoverageThreshold%** строк"
+    "- Порог качества: **$threshold%** строк"
 )
 
 $content = $lines -join "`n"

@@ -40,6 +40,7 @@ jobs:
       # Сборка, модульные и интеграционные тесты,
       # JaCoCo check (60% строк) — всё в одной команде.
       - name: Build, test and coverage gate
+        id: build
         shell: pwsh
         run: mvn -B -ntp clean verify
 
@@ -48,9 +49,9 @@ jobs:
         if: always()
         shell: pwsh
         env:
-          COVERAGE_THRESHOLD: '60'
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: ./scripts/pr-quality-summary.ps1 -CoverageThreshold 60
+        run: ./scripts/pr-quality-summary.ps1
 
       - name: Upload PR quality reports
         if: always()
