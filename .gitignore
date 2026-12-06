@@ -7,3 +7,4 @@ out/
 .vscode/
 .DS_Store
 *.log
+pr-quality-summary.md

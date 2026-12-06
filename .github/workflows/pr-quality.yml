@@ -1,0 +1,109 @@
+name: PR quality gate
+
+# Автоматический контроль качества при создании и обновлении Pull Request.
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+# Минимальные права: чтение кода и запись комментариев в PR.
+permissions:
+  contents: read
+  pull-requests: write
+
+# Новый коммит в PR отменяет предыдущую проверку.
+concurrency:
+  group: pr-quality-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality gate (tests + coverage)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Сборка, модульные и интеграционные тесты,
+      # JaCoCo check (60% строк) — всё в одной команде.
+      - name: Build, test and coverage gate
+        shell: pwsh
+        run: mvn -B -ntp clean verify
+
+      # Сводка формируется даже при провале gate.
+      - name: Generate quality summary
+        if: always()
+        shell: pwsh
+        env:
+          COVERAGE_THRESHOLD: '60'
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: ./scripts/pr-quality-summary.ps1 -CoverageThreshold 60
+
+      - name: Upload PR quality reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-quality-reports
+          path: |
+            target/surefire-reports/**
+            target/failsafe-reports/**
+            target/site/jacoco/**
+            pr-quality-summary.md
+          if-no-files-found: warn
+          retention-days: 7
+
+      # Комментарий создаётся или обновляется при каждом запуске.
+      - name: Comment PR with quality results
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- pr-quality-gate -->';
+            const summary = fs.existsSync('pr-quality-summary.md')
+              ? fs.readFileSync('pr-quality-summary.md', 'utf8')
+              : 'Quality summary was not generated.';
+            const body = `${marker}\n${summary}`;
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number,
+              per_page: 100
+            });
+
+            const existing = comments.find(comment =>
+              comment.body && comment.body.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body
+              });
+            }
