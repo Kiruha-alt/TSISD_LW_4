@@ -115,6 +115,13 @@ class TaskServiceTest {
     }
 
     @Test
+    void changeStatusRejectsNull() {
+        Task created = service.create("Status", "");
+        assertThrows(IllegalArgumentException.class,
+                () -> service.changeStatus(created.id(), null));
+    }
+
+    @Test
     void changePriorityRejectsNull() {
         Task created = service.create("Task", "");
         assertThrows(IllegalArgumentException.class,
