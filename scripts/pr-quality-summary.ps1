@@ -109,10 +109,10 @@ $testsOk = ($testsTotal -gt 0 -and $testsFailed -eq 0)
 $coverageOk = ($null -ne $linePct -and $linePct -ge $threshold)
 $overallOk = ($testsOk -and $coverageOk -and -not $buildFailed)
 
-$buildIcon = if ($buildFailed) { "❌" } else { "✅" }
-$testIcon = if ($testsOk) { "✅" } else { "❌" }
-$coverageIcon = if ($coverageOk) { "✅" } else { "❌" }
-$overallText = if ($overallOk) { "✅ PASSED" } else { "❌ FAILED" }
+$buildIcon = if ($buildFailed) { "FAIL" } else { "OK" }
+$testIcon = if ($testsOk) { "OK" } else { "FAIL" }
+$coverageIcon = if ($coverageOk) { "OK" } else { "FAIL" }
+$overallText = if ($overallOk) { "PASSED" } else { "FAILED" }
 
 $testValue = if ($testsTotal -eq 0) {
     "отчёты не найдены"
@@ -149,7 +149,7 @@ $lines = @(
     "| Сборка Maven | $buildOutcome | $buildIcon |",
     "| Тесты | $testValue | $testIcon |",
     "| Покрытие строк | $lineValue | $coverageIcon |",
-    "| Покрытие ветвей | $branchValue | ℹ️ |",
+    "| Покрытие ветвей | $branchValue | INFO |",
     "",
     "- Commit: ``$sha``",
     "- Run: $runUrl",
